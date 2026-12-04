@@ -10,7 +10,7 @@ Every change goes through the same six steps:
 2. **Approve the plan.** Daniel sets the plan's status to Approved by editing the file himself.
 3. **Write the code.** Once the repo uses branches, Claude first creates the plan's branch from an up-to-date `main` (see [Branches](#branches) and [Who runs what](#who-runs-what)). Claude implements exactly what the approved plan describes.
 4. **Approve the code.** Daniel reviews the changes before anything is committed.
-5. **Commit.** Daniel marks the plan Done and commits it together with the change (on the plan's branch once the repo uses branches; see [Branches](#branches)).
+5. **Commit.** Once every acceptance criterion holds, including any live check (which runs before the plan is marked Done, never after), Daniel marks the plan Done and commits it together with the change (on the plan's branch once the repo uses branches; see [Branches](#branches)).
 6. **Push.** Daniel pushes (and, on a branch, merges the pull request), and Claude checks the commit on `main` against each of the plan's acceptance criteria.
 
 ## The approval gate
@@ -19,6 +19,7 @@ Every change goes through the same six steps:
 - Only Daniel changes a plan's status after that: to **Draft** once he has reviewed it, and to **Approved**, only by editing the plan file himself. He may go straight from AI-Draft to Approved. Approval given in chat doesn't count.
 - Before implementing anything, Claude reads the plan file and must see **Approved**. If the file says anything else, including AI-Draft or Draft, Claude does not implement the plan.
 - Daniel also sets **Done** and **Abandoned**.
+- **If an Approved plan has to change.** When Claude changes the content of an Approved plan (for example because implementation shows part of it can't be done as written), Claude sets its status back to **Draft** and Daniel re-approves it. Approval covers the text as it stood when Daniel approved it, not a later version.
 
 The gate exists so that the written plan, not the conversation, is the record of what was agreed, and so that nothing is built that Daniel hasn't explicitly signed off.
 
@@ -37,7 +38,7 @@ Plans are never deleted: an abandoned plan stays in `docs/plans/` as a record of
 ## Commit messages
 
 - **Implementation commits:** `NNNN-slug: type(scope): summary`, e.g. `0001-bootstrap: docs(roadmap): add roadmap, plan template and license`. The prefix links the commit to its plan; the rest follows [Conventional Commits](https://www.conventionalcommits.org/) (`feat`, `fix`, `docs`, `test`, `ci`, `refactor`, `chore`). The plan is marked Done in this commit.
-- **Plan-only commits:** adding or updating plan documents in any status, including AI-Draft, possibly several at once: `plan(subject): plan names`, with no number prefix, e.g. `plan(api): 0003-visits, 0004-stats`.
+- **Plan-only commits:** adding or updating plan documents in any status, including AI-Draft, possibly several at once: `plan(<scope>): <verb> NNNN-slug[, NNNN-slug…]`, with no number prefix, where the verb is `add` (new plans), `update` (changed content or decisions) or `abandon` (set to Abandoned), e.g. `plan(api): add 0003-visits, 0004-stats`. The message doesn't give the plans' status, which is in the files and changes over time. If one commit both adds and updates plans, use the verb that covers most of it, or split it into two commits.
 - **No AI co-author trailer.** Commit messages don't include a `Co-Authored-By: Claude` line. Daniel reviews, approves and commits every change and is accountable for all of it; Claude is a tool in that process, like the editor, git or gh, none of which are credited either. The use of AI is disclosed once, in the README, and the plans show how each decision was reached. Commits before plan 0003 still carry the line; history isn't rewritten to remove it.
 - If history ever has to be rewritten, push with `git push --force-with-lease`, never `-f`: it refuses to overwrite commits on the remote that you haven't seen.
 
@@ -53,11 +54,11 @@ Plans are never deleted: an abandoned plan stays in `docs/plans/` as a record of
 ## Who runs what
 
 - **Claude may look, but not change.** Claude may run these read-only commands without asking:
-  - **git:** `status`, `log`, `show`, `diff`, `blame`, `branch` (listing only: `--list`, `-a`, `-r`, `-v`, `-vv`), `remote -v`, `rev-parse`, `ls-files`, `config --get`, `fetch`.
+  - **git:** `status`, `log`, `show`, `diff`, `blame`, `for-each-ref` (to list branches), `rev-parse`, `ls-files`, `fetch`.
   - **gh:** `repo view`, `pr list`, `pr view`, `pr checks`, `run list`, `run view`, `issue list`, `issue view`.
-- **One exception: creating a plan's branch.** Claude may run `git switch -c <plan-name> origin/main`, and only when the plan file says Approved, the working tree is clean, `git fetch` has just run, and the branch name is exactly the plan file name without `.md`. Creating a branch only adds something new, and git refuses to switch if uncommitted changes would be overwritten, so no work can be lost. Claude doesn't push the branch.
+- **One exception: creating a plan's branch.** Claude may run `git switch -c <plan-name> origin/main`, which asks Daniel to confirm each time, and only when the plan file says Approved, the working tree is clean, `git fetch` has just run, and the branch name is exactly the plan file name without `.md`. Creating a branch only adds something new, and git refuses to switch if uncommitted changes would be overwritten, so no work can be lost. Claude doesn't push the branch.
 - **Daniel runs everything else,** including `git add`, `git commit` and `git push`, pushing branches, opening and merging pull requests, and any command that changes files, the index, branches, history or the remote. Claude gives him the exact commands, one per code block.
-- **Enforced, not just written.** Claude Code's permission settings allow the commands above without asking, refuse the changing ones (deny beats allow) and make Claude ask first for anything unlisted. `gh api` is deliberately unlisted: it can write as well as read, and a permission rule can't tell which. Post-push checks use `curl` against GitHub's public API instead. Permission rules match the start of a command, so they are a safety net against mistakes, not a security boundary; this written rule stays the primary control.
+- **Enforced, not just written.** Claude Code's permission settings have three lists. **Allow:** the read-only commands above run without asking. **Ask:** changing commands Claude might plausibly run, such as `git switch`, `git branch`, `git config`, `git remote`, `gh api` and `gh auth`, always ask Daniel first, even in Claude Code's auto mode. **Deny:** commands that commit, push, rewrite history or can destroy work are refused. Deny beats ask, and ask beats allow. Permission rules only match the start of a command, so a read-only form can't be separated from a changing one in the same family (`git config --get` vs. `git config <key> <value>`): for `switch`, `branch`, `config` and `remote` the whole family asks. Anything on no list is, outside auto mode, asked about; in auto mode it is judged by an automatic check, which is why every changing command Claude might run is on the ask or deny list. Post-push checks use `curl` against GitHub's public API rather than `gh api`. The rules are a safety net against mistakes, not a security boundary; this written rule stays the primary control.
 - GitHub is the source of truth: every commit is pushed straight away.
 
 ## Formatting
