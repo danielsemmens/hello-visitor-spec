@@ -37,7 +37,7 @@ Plans are never deleted: an abandoned plan stays in `docs/plans/` as a record of
 
 - **Implementation commits:** `NNNN-slug: type(scope): summary`, e.g. `0001-bootstrap: docs(roadmap): add roadmap, plan template and license`. The prefix links the commit to its plan; the rest follows [Conventional Commits](https://www.conventionalcommits.org/) (`feat`, `fix`, `docs`, `test`, `ci`, `refactor`, `chore`). The plan is marked Done in this commit.
 - **Plan-only commits:** adding or updating plan documents in any status, possibly several at once: `plan(subject): plan names`, with no number prefix, e.g. `plan(api): 0003-visits, 0004-stats`.
-- Every commit message ends with a `Co-Authored-By: Claude …` line.
+- **No AI co-author trailer.** Commit messages don't include a `Co-Authored-By: Claude` line. Daniel reviews, approves and commits every change and is accountable for all of it; Claude is a tool in that process, like the editor, git or gh, none of which are credited either. The use of AI is disclosed once, in the README, and the plans show how each decision was reached. Commits before plan 0003 still carry the line; history isn't rewritten to remove it.
 - If history ever has to be rewritten, push with `git push --force-with-lease`, never `-f`: it refuses to overwrite commits on the remote that you haven't seen.
 
 ## Who runs what

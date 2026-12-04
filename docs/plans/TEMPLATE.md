@@ -19,7 +19,7 @@ Statuses:
 Commit messages:
 - Implementation commit: `NNNN-slug: type(scope): summary`. The type is a Conventional Commits type (feat, fix, docs, test, ci, refactor, chore). The plan is marked Done in this commit.
 - Plan-only commit (adding or updating plan docs in any status, possibly several at once): `plan(subject): plan names`, with no number prefix, e.g. `plan(api): 0003-visits, 0004-stats`.
-- Every commit message ends with a `Co-Authored-By: Claude …` line.
+- No `Co-Authored-By: Claude` line (see docs/WORKFLOW.md).
 
 -->
 
