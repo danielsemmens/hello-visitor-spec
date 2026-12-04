@@ -8,7 +8,7 @@ Every change goes through the same six steps:
 
 1. **Plan.** Claude writes a plan in `docs/plans/NNNN-short-title.md`, following [`TEMPLATE.md`](plans/TEMPLATE.md), with status AI-Draft. It may be pushed at this point, to keep an idea before anyone has reviewed it. When Daniel reviews it, he sets it to Draft and they discuss it: Claude asks questions, challenges assumptions (including Daniel's) and recommends an option for every open question; Daniel decides.
 2. **Approve the plan.** Daniel sets the plan's status to Approved by editing the file himself.
-3. **Write the code.** Once the repo uses branches, Daniel first creates the plan's branch from an up-to-date `main` (see [Branches](#branches)). Claude implements exactly what the approved plan describes.
+3. **Write the code.** Once the repo uses branches, Claude first creates the plan's branch from an up-to-date `main` (see [Branches](#branches) and [Who runs what](#who-runs-what)). Claude implements exactly what the approved plan describes.
 4. **Approve the code.** Daniel reviews the changes before anything is committed.
 5. **Commit.** Daniel marks the plan Done and commits it together with the change (on the plan's branch once the repo uses branches; see [Branches](#branches)).
 6. **Push.** Daniel pushes (and, on a branch, merges the pull request), and Claude checks the commit on `main` against each of the plan's acceptance criteria.
@@ -52,7 +52,12 @@ Plans are never deleted: an abandoned plan stays in `docs/plans/` as a record of
 
 ## Who runs what
 
-- **Daniel runs all git and gh commands,** including creating branches and opening and merging pull requests. Claude writes files and gives the exact commands, one per code block, but never runs git or gh itself.
+- **Claude may look, but not change.** Claude may run these read-only commands without asking:
+  - **git:** `status`, `log`, `show`, `diff`, `blame`, `branch` (listing only: `--list`, `-a`, `-r`, `-v`, `-vv`), `remote -v`, `rev-parse`, `ls-files`, `config --get`, `fetch`.
+  - **gh:** `repo view`, `pr list`, `pr view`, `pr checks`, `run list`, `run view`, `issue list`, `issue view`.
+- **One exception: creating a plan's branch.** Claude may run `git switch -c <plan-name> origin/main`, and only when the plan file says Approved, the working tree is clean, `git fetch` has just run, and the branch name is exactly the plan file name without `.md`. Creating a branch only adds something new, and git refuses to switch if uncommitted changes would be overwritten, so no work can be lost. Claude doesn't push the branch.
+- **Daniel runs everything else,** including `git add`, `git commit` and `git push`, pushing branches, opening and merging pull requests, and any command that changes files, the index, branches, history or the remote. Claude gives him the exact commands, one per code block.
+- **Enforced, not just written.** Claude Code's permission settings allow the commands above without asking, refuse the changing ones (deny beats allow) and make Claude ask first for anything unlisted. `gh api` is deliberately unlisted: it can write as well as read, and a permission rule can't tell which. Post-push checks use `curl` against GitHub's public API instead. Permission rules match the start of a command, so they are a safety net against mistakes, not a security boundary; this written rule stays the primary control.
 - GitHub is the source of truth: every commit is pushed straight away.
 
 ## Formatting
