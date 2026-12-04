@@ -1,7 +1,7 @@
 # NNNN — Title
 
 - **Repo:** <repo name>
-- **Status:** Draft | Approved | Done | Abandoned
+- **Status:** AI-Draft | Draft | Approved | Done | Abandoned
 - **Date:** YYYY-MM-DD
 - **Commit message:** `NNNN-slug: type(scope): summary`
 - **Reason abandoned:** <only when Status is Abandoned: why, and what replaces it, if anything; delete this line otherwise>
@@ -11,7 +11,8 @@
 How to fill in the header. The full working agreement is in docs/WORKFLOW.md.
 
 Statuses:
-- Draft: written by Claude, still under discussion.
+- AI-Draft: written by Claude, not yet reviewed by Daniel. May be pushed in a plan-only commit. Every new plan starts here.
+- Draft: reviewed by Daniel (who sets it), still under discussion.
 - Approved: set only by Daniel, by editing this file. Claude implements nothing until the file says Approved.
 - Done: set by Daniel, in the same commit that implements the plan.
 - Abandoned: set by Daniel, with the reason recorded in "Reason abandoned".

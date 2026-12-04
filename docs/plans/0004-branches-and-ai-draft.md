@@ -1,7 +1,7 @@
 # 0004 — Add an AI-Draft status, and use feature branches after the first release
 
 - **Repo:** hello-visitor-spec
-- **Status:** Approved
+- **Status:** Done
 - **Date:** 2026-12-03
 - **Commit message:** `0004-branches-and-ai-draft: docs(workflow): add AI-Draft status and feature branches after first release`
 
