@@ -20,6 +20,7 @@ Every change goes through the same six steps:
 - Before implementing anything, Claude reads the plan file and must see **Approved**. If the file says anything else, including AI-Draft or Draft, Claude does not implement the plan.
 - Daniel also sets **Done** and **Abandoned**.
 - **If an Approved plan has to change.** When Claude changes the content of an Approved plan (for example because implementation shows part of it can't be done as written), Claude sets its status back to **Draft** and Daniel re-approves it. Approval covers the text as it stood when Daniel approved it, not a later version.
+- **Changes to a reviewed plan are proposed first.** Once a plan is Draft or Approved, Claude doesn't edit it directly. It proposes each change in the conversation (the current text, the new text, and why) and applies it only after Daniel agrees, so Daniel reviews the change and not the whole plan again. Agreeing in chat covers the wording of a change; approving the plan still happens only by Daniel editing its status in the file. AI-Draft plans stay Claude's to edit freely, and recording Daniel's answers to open questions as Decisions is exempt.
 
 The gate exists so that the written plan, not the conversation, is the record of what was agreed, and so that nothing is built that Daniel hasn't explicitly signed off.
 
@@ -51,12 +52,29 @@ Plans are never deleted: an abandoned plan stays in `docs/plans/` as a record of
 - **Plan-only commits after the switch** still go straight to `main`. Branch protection on `main` requires a pull request for everything else and lets the repo owner bypass that rule for plan-only commits. Plans change no behaviour and are reviewed in their own cycle, and keeping them on `main` means AI-Draft ideas stay visible and abandoned plans stay on record.
 - **Branch protection** is turned on for each repo as a step in the plan that reaches its switch-over point.
 
+## Boundaries
+
+Inside the repo's working tree, Claude works freely: every change there is cheap to undo and is reviewed as a diff before it's committed. At every boundary, where an action leaves that safety net, Daniel decides. This holds in Claude Code's auto mode too.
+
+| Boundary | Gate |
+|---|---|
+| **Git** | Commit, push and history rewrites are Daniel's (see [Who runs what](#who-runs-what)). |
+| **Sending data out** | Publishing or sharing (artifacts, Google Drive, Claude Docs), uploads, and network requests that send data ask Daniel first. Reading the web (search, documentation, public APIs) is free. |
+| **Cloud** | Reading cloud state (list, describe, logs) is free. Creating, changing, deleting or deploying asks. |
+| **Dependencies** | Dependencies are named in the approved plan. Every install asks; Claude says which line of the plan it matches, and an install the plan doesn't name is a scope change. |
+| **Outside the repo** | File edits outside the repo being worked on (other than Claude's scratch folder) ask, and so does deleting a file git can't restore. |
+| **Secrets** | Claude never reads `.env` files, keys, credential files or cloud and CLI credential folders. It works with variable names; Daniel fills in the values. Example configuration files are named `example.env`, not `.env.example`, so Claude can read them. |
+| **Claude's own rules** | Claude can't edit its permission settings, its guard script or the `CLAUDE.md` files. When an approved plan changes them, Claude gives Daniel the exact text and Daniel applies it. |
+
+**How it's enforced.** Simple cases are Claude Code permission rules: ask rules for dependency installs and for tools that publish or share, deny rules for secrets and for Claude's own rule files. Everything that depends on more than a command's first words (a `curl` that reads vs. one that sends, a read-only `gcloud` vs. a deploy, deleting a tracked file vs. an untracked one, any shell command that mentions a protected or secret file) is decided by a guard script that Claude Code runs before every action. When the guard can't tell what a command does, it asks. Like the git rules, this is a safety net against mistakes, not a wall against a determined agent; Daniel's review remains the final control.
+
 ## Who runs what
 
 - **Claude may look, but not change.** Claude may run these read-only commands without asking:
   - **git:** `status`, `log`, `show`, `diff`, `blame`, `for-each-ref` (to list branches), `rev-parse`, `ls-files`, `fetch`.
   - **gh:** `repo view`, `pr list`, `pr view`, `pr checks`, `run list`, `run view`, `issue list`, `issue view`.
 - **One exception: creating a plan's branch.** Claude may run `git switch -c <plan-name> origin/main`, which asks Daniel to confirm each time, and only when the plan file says Approved, the working tree is clean, `git fetch` has just run, and the branch name is exactly the plan file name without `.md`. Creating a branch only adds something new, and git refuses to switch if uncommitted changes would be overwritten, so no work can be lost. Claude doesn't push the branch.
+- **Other boundaries** (sending data out, cloud, dependencies, outside the repo, secrets, Claude's own rules) are in [Boundaries](#boundaries).
 - **Daniel runs everything else,** including `git add`, `git commit` and `git push`, pushing branches, opening and merging pull requests, and any command that changes files, the index, branches, history or the remote. Claude gives him the exact commands, one per code block.
 - **Enforced, not just written.** Claude Code's permission settings have three lists. **Allow:** the read-only commands above run without asking. **Ask:** changing commands Claude might plausibly run, such as `git switch`, `git branch`, `git config`, `git remote`, `gh api` and `gh auth`, always ask Daniel first, even in Claude Code's auto mode. **Deny:** commands that commit, push, rewrite history or can destroy work are refused. Deny beats ask, and ask beats allow. Permission rules only match the start of a command, so a read-only form can't be separated from a changing one in the same family (`git config --get` vs. `git config <key> <value>`): for `switch`, `branch`, `config` and `remote` the whole family asks. Anything on no list is, outside auto mode, asked about; in auto mode it is judged by an automatic check, which is why every changing command Claude might run is on the ask or deny list. Post-push checks use `curl` against GitHub's public API rather than `gh api`. The rules are a safety net against mistakes, not a security boundary; this written rule stays the primary control.
 - GitHub is the source of truth: every commit is pushed straight away.
