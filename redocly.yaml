@@ -1,0 +1,20 @@
+# Linter rules for openapi.yaml (plan 0009). Run with the pinned version used in CI, with telemetry off
+# so the lint sends no usage data:
+#   REDOCLY_TELEMETRY=off npx --yes @redocly/cli@2.87.0 lint
+apis:
+  hello-visitor:
+    root: openapi.yaml
+
+extends:
+  - recommended
+
+rules:
+  # Examples must match their schemas: a wrong example is a wrong contract.
+  no-invalid-media-type-examples:
+    severity: error
+    allowAdditionalProperties: false
+  no-invalid-schema-examples: error
+  no-invalid-parameter-examples: error
+  # /health and /api/info take no input, so they have no client error to document.
+  # Inventing a 4XX response to satisfy the rule would make the contract wrong.
+  operation-4xx-response: off

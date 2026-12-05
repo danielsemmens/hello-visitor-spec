@@ -1,9 +1,9 @@
 # Hello, Visitor — Implementation Spec
 
-- **Spec version:** 0.1.0
-- **Status:** reviewed and adopted in [plan 0002](docs/plans/0002-spec-review.md)
+- **Spec version:** 0.2.0
+- **Status:** reviewed and adopted in [plan 0002](docs/plans/0002-spec-review.md); HTTP contract added in [plan 0009](docs/plans/0009-openapi.md)
 
-Hello, Visitor is a small, deliberately "real" web app that is implemented once per technology stack. Every backend implements the same HTTP contract (`openapi.yaml`) and must pass the same black-box conformance suite (`conformance/`). A single shared frontend (Next.js, React, Redux Toolkit) talks to any backend and renders what that stack is made of.
+Hello, Visitor is a small, deliberately "real" web app that is implemented once per technology stack. Every backend implements the same HTTP contract ([`openapi.yaml`](openapi.yaml)) and must pass the same black-box conformance suite (`conformance/`). A single shared frontend (Next.js, React, Redux Toolkit) talks to any backend and renders what that stack is made of.
 
 The goal is to show the same product built with different tools, with the contract and the test suite proving that every version behaves identically.
 
@@ -25,25 +25,25 @@ The goal is to show the same product built with different tools, with the contra
 |---|---|
 | **Stack** | One deployed backend implementation, identified by a slug such as `go-mongo`. |
 | **Visitor ID** | A random UUID the frontend generates once and keeps in `localStorage`. Sent in request bodies, not cookies: the frontend and API are on different domains and browsers block third-party cookies. It works as the visitor's secret, so it is never returned in any response (4.4). |
-| **Visit** | One visitor's presence on one stack. A page load within 30 minutes of that visitor's latest visit on the same stack reuses it instead of creating a new one (4.2). A visit may be given a name and a message afterwards. |
+| **Visit** | One visitor's presence on one stack, identified by a UUID version 7 the server generates (time-ordered, so IDs sort by creation time). A page load within 30 minutes of that visitor's latest visit on the same stack reuses it instead of creating a new one (4.2). A visit may be given a name and a message afterwards. |
 | **Stored text** | Names and messages as stored and returned: Unicode NFC, trimmed, otherwise exactly as the visitor sent them. |
 | **Normalized name** | Used for "same name" counts and the word filter: Unicode NFKC, trimmed, inner whitespace collapsed to one space, lower-cased. `"  ADA  lovelace"` → `"ada lovelace"`. |
 
 ## 3. Endpoints (summary)
 
-Full detail, including schemas, is in `openapi.yaml`.
+Full detail, including schemas, is in [`openapi.yaml`](openapi.yaml). This document explains the rules and holds the ones a schema can't express; where the two disagree, it's a bug in one of them, fixed in both at once.
 
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/health` | Liveness and dependency check. |
-| `GET` | `/api/v1/info` | Stack metadata used to draw the stack diagram. |
+| `GET` | `/api/info` | Stack metadata used to draw the stack diagram, and the API versions the stack serves. |
 | `GET` | `/api/v1/greeting` | Stateless greeting preview. Records nothing. |
 | `POST` | `/api/v1/visits` | Record a page load (or reuse a recent visit); returns the visit, the greeting and current stats. |
 | `PATCH` | `/api/v1/visits/{id}` | Add a name and/or message to your own recent visit. |
 | `GET` | `/api/v1/visits` | Visit log: named visits, newest first, cursor-paginated. |
 | `GET` | `/api/v1/stats` | Counters for this stack (optionally for a given name). |
 
-**URL versioning.** API paths carry the major API version (`/api/v1`). `/health` is for the host's infrastructure, not for clients, and stays unversioned. While the spec is `0.x`, the `v1` path stays the same even when the contract changes; `/api/v2` appears only for a breaking change after spec 1.0. The exact spec version an implementation targets is in `specVersion` from `/api/v1/info` (section 7).
+**URL versioning.** API paths carry the major API version (`/api/v1`). Two endpoints belong to no single version and stay unversioned: `/health`, which is for the host's infrastructure, not for clients, and `/api/info`, which a client reads to find out which API versions a stack serves (section 5). While the spec is `0.x`, the `v1` path stays the same even when the contract changes; `/api/v2` appears only for a breaking change after spec 1.0. A stack can then serve both versions while clients move over, and `/api/info` lists each one with the spec version it implements and whether it is being retired.
 
 ### 3.1 Cross-stack totals (not part of the backend contract)
 
@@ -55,40 +55,47 @@ Cross-stack visitor counts are sums of per-stack counts, so one person who visit
 
 ### 4.1 Greeting
 
-- **Language** comes from the `lang` field or query parameter if supported, else the best match from `Accept-Language`, else `en`.
-- **Supported languages (v0.1):** `en`, `es`, `fr`, `de`, `pt`. Translations live in `i18n/*.json` in this repo; implementations copy them in at build time and must not edit them.
+- **Language** comes from the `lang` field or query parameter, a language tag whose primary subtag is used, case-insensitively (`en-US` → `en`), if supported; else the best match from `Accept-Language`; else `en`. The same rule chooses the greeting's language in every response that has one.
+- **Supported languages:** `en`, `es`, `fr`, `de`, `pt`. Translations live in `i18n/*.json` in this repo; implementations copy them in at build time and must not edit them.
 - **Time of day** uses the visitor's IANA time zone (`tz`, e.g. `America/Denver`). If missing or invalid, use UTC. Hour ranges in local time: `morning` 05:00–11:59, `afternoon` 12:00–16:59, `evening` 17:00–21:59, `night` 22:00–04:59.
 - **Template:** `i18n/<lang>.json` → `greeting.<timeOfDay>` with `{name}` replaced by the display name, or by `visitor` from the same file when there is no name.
 
 ### 4.2 Visits
 
-- **Recording.** The frontend calls `POST /api/v1/visits` once per page load. If the same visitor ID has a visit on this stack created less than 30 minutes ago, the latest such visit is returned with `200 OK` and nothing new is recorded. Otherwise a new visit is created and returned with `201 Created`. Either way, the response includes the visit's `id`, the greeting and current stats.
+- **Recording.** The frontend calls `POST /api/v1/visits` once per page load. If the same visitor ID has a visit on this stack created less than 30 minutes ago, the latest such visit is returned with `200 OK` and nothing new is recorded. Otherwise a new visit is created and returned with `201 Created`. Either way, the response includes the visit (its `id`, name and message, `null` until set, language and creation time), the greeting and current stats. A visit's language is set when it is created; the greeting in any later response uses the language chosen from that request (4.1).
 - **Naming.** `PATCH /api/v1/visits/{id}` succeeds only if the `visitorId` in the body matches the visit's and the visit is less than 30 minutes old. Otherwise `403`.
 - A visit's name and message can be set or replaced, but not cleared.
+- A `PATCH` sets a name, a message, or both. `lang` and `tz` sent with it only shape the greeting in its response; the visit keeps the language it was recorded in.
 - **A message requires a name.** A request that sets a message on a visit that has no name, and doesn't set one in the same request, is rejected with `400`.
+- **Order of checks on `PATCH`.** When more than one error applies, the first in this order is returned, so every stack answers the same: `429` (rate limit) → `400` (the request's shape: unknown or invalid fields) → `404` (no such visit) → `403` (wrong visitor or too old) → `400` (a message without a name) → `422` (blocked word).
 - **Visit log.** `GET /api/v1/visits` lists only visits that have a name, newest first: name, message (if any), language and time. Anonymous visits are counted but never listed.
 - **Unique visitors** = distinct visitor IDs that have at least one visit on this stack.
-- **Same name** = distinct visitor IDs that have at least one visit on this stack whose normalized name equals the normalized query name. A visitor who has used two names counts under both.
+- **Same name** = distinct visitor IDs that have at least one visit on this stack whose normalized name equals the normalized query name. A visitor who has used two names counts under both. `GET /api/v1/stats?name=…` returns this count for a given name; the stats in a visit response count the visit's name, or nothing if it has none.
 
 ### 4.3 Validation
 
 | Field | Rule |
 |---|---|
 | `visitorId` | Required on POST/PATCH. UUID (any version). |
-| `name` | 1–40 Unicode code points after NFC normalization and trimming. No characters in Unicode categories `Cc` (control) or `Cf` (format, which includes invisible and bidirectional-override characters). |
+| `id` (path) | A visit ID: a lower-case UUID version 7. A well-formed ID with no visit is `404`. |
+| `name` | 1–40 Unicode code points after NFC normalization and trimming. No characters in Unicode categories `Cc` (control) or `Cf` (format, which includes invisible and bidirectional-override characters). The same rule applies to the `name` query parameter of `/api/v1/greeting` and `/api/v1/stats`. |
 | `message` | 1–280 Unicode code points after NFC normalization and trimming. Same character rule as `name`. Requires a name (4.2). |
-| `lang` | Optional. Two-letter code; unsupported values fall back as in 4.1. |
-| `tz` | Optional. Must be a valid IANA zone name or it is ignored. |
+| `lang` | Optional. A language tag of at most 35 characters (`en`, `en-US`); its primary subtag is used, and unsupported values fall back as in 4.1. |
+| `tz` | Optional, at most 64 characters. Must be a valid IANA zone name or it is ignored. |
 | `limit` | 1–50, default 20. |
-| `cursor` | Optional. Must be a cursor returned by a previous `GET /api/v1/visits` response (4.5, rule 5). |
+| `cursor` | Optional, at most 512 characters. Must be a cursor returned by a previous `GET /api/v1/visits` response (4.5, rule 5). |
+
+**Lengths are checked after normalizing.** The contract's request schemas only cap the raw size of a name or message (200 and 1,000 code points), as a guard against oversized input; the server checks the exact limits above after NFC normalization and trimming. That way, a stack that validates requests against the schema and one that validates by hand accept and reject exactly the same values.
+
+**Unknown fields.** A request body may contain only the fields the contract defines; any other field is a `400`, so a misspelled field fails loudly instead of being silently ignored. Unknown query parameters are ignored, because links often carry extra ones (such as `utm_source`). A body that isn't valid JSON, or isn't sent as `application/json`, is also a `400`.
 
 Invalid input → `400` with a problem response (4.6) listing each bad field.
 
 ### 4.4 Abuse protection
 
-- **Rate limits** per client IP: `POST /api/v1/visits` 30/min, `PATCH /api/v1/visits/{id}` 5/min. Excess → `429` with a `Retry-After` header. In-memory limits per instance are acceptable. These are starting values, to be revisited once there is real traffic.
+- **Rate limits** per client IP: `POST /api/v1/visits` 30/min, `PATCH /api/v1/visits/{id}` 5/min. Excess → `429` with a `Retry-After` header, in whole seconds. In-memory limits per instance are acceptable. These are starting values, to be revisited once there is real traffic.
 - **Client IP.** Clients can send any `X-Forwarded-For` header they like, so only entries added by proxies we trust count. Each proxy appends the address it received the request from, so with `TRUSTED_PROXY_HOPS` = N, the client IP is the Nth entry from the right; entries further left were supplied by the client and are ignored. With N = 0 (the default), the connection's remote address is used and `X-Forwarded-For` is ignored. Each stack sets N for its host. How this works behind the site's integration layer is decided in Phase 4.
-- **Word filter.** Names and messages containing a blocked word are rejected with `422` and not stored. Matching is on whole words, case-insensitive, on the normalized form. The blocked words are the union of two lists:
+- **Word filter.** Names and messages containing a blocked word are rejected with `422` and not stored. `GET /api/v1/greeting?name=…` rejects a blocked name the same way, so it is never shown back; `GET /api/v1/stats?name=…` doesn't filter, because it only counts and never stores or shows the name. Matching is on whole words, case-insensitive, on the normalized form. The blocked words are the union of two lists:
   - an external open list, [List of Dirty, Naughty, Obscene, and Otherwise Bad Words](https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words), referenced in `moderation/` by URL at a pinned commit with its SHA-256 checksum. Implementations download it at build time, fail the build if the checksum doesn't match, and credit it as its license requires. No real blocked word is committed to this repo;
   - `moderation/extra.txt` in this repo: our own additions, including the harmless test word `blockedtestword`, which the conformance suite uses.
 
@@ -121,11 +128,14 @@ All errors use RFC 9457 `application/problem+json`:
   "title": "Invalid request",
   "status": 400,
   "detail": "2 fields are invalid",
-  "errors": [{ "field": "name", "message": "must be 1-40 characters" }]
+  "errors": [
+    { "field": "name", "message": "must be 1-40 characters after trimming" },
+    { "field": "visitorId", "message": "must be a UUID" }
+  ]
 }
 ```
 
-A problem `type` is a stable identifier: clients compare it as a string, so it never changes once published. Every type is `https://danielsemmens.com/sandbox/developer/problems/<slug>`. Until the site (Phase 4) makes those URLs open documentation, each one is documented here:
+Every problem may include `requestId`, the same value as the `X-Request-Id` header. A problem never includes a visitor ID, and its `detail` and error messages never echo the values the client sent. A problem `type` is a stable identifier: clients compare it as a string, so it never changes once published. Every type is `https://danielsemmens.com/sandbox/developer/problems/<slug>`. Until the site (Phase 4) makes those URLs open documentation, each one is documented here:
 
 - <a id="problem-validation"></a>**`validation`** (`400`): one or more fields are invalid. `errors` lists each bad field.
 - <a id="problem-not-found"></a>**`not-found`** (`404`): no visit with that ID, or an unknown path.
@@ -136,26 +146,29 @@ A problem `type` is a stable identifier: clients compare it as a string, so it n
 
 ### 4.7 Cross-cutting
 
-- **CORS:** allowed origins come from configuration (`CORS_ORIGINS`, comma-separated).
-- **Server-Timing:** every `/api/v1/*` response includes a `Server-Timing` header with at least `app` (total handler time) and, when the database was used, `db`. The stack diagram animates with these numbers.
-- **Logging:** one structured JSON log line per request (method, route, status, duration_ms, request_id). Request ID from `X-Request-Id` or generated, and echoed back in the response header. Names, messages, visitor IDs and full IP addresses are never logged.
+- **CORS:** allowed origins come from configuration (`CORS_ORIGINS`, comma-separated). The frontend is on another origin, and browsers hide response headers from it unless they are listed, so responses send `Access-Control-Expose-Headers: Server-Timing, X-Request-Id, Retry-After`, and `Timing-Allow-Origin` with the allowed origins so the browser's timing API can read `Server-Timing` too.
+- **Server-Timing:** every `/api/*` response, errors included, includes a `Server-Timing` header with at least `app` (total handler time) and, when the database was used, `db`. The stack diagram animates with these numbers.
+- **Logging:** one structured JSON log line per request (method, route, status, duration_ms, request_id). Request ID from the request's `X-Request-Id` if it is 1–128 characters from `A-Z a-z 0-9 . _ -`, otherwise generated, and echoed back in the `X-Request-Id` header of every response, `/health` included. Names, messages, visitor IDs and full IP addresses are never logged.
 - **Config:** environment variables only. Required: `PORT`, `DATABASE_URL`, `CORS_ORIGINS`. Optional: `TRUSTED_PROXY_HOPS` (default `0`, see 4.4). Build metadata (`GIT_COMMIT`, `BUILT_AT`) is baked in at build time.
+- **Health:** `/health` returns `200` with `"status": "ok"` and the state of each dependency, or `503` with `"status": "unavailable"` when a dependency can't be reached.
 - **Shutdown:** finish in-flight requests on SIGTERM (up to 10 s).
 
-## 5. `/api/v1/info` and the stack diagram
+## 5. `/api/info` and the stack diagram
 
-`/api/v1/info` lists the backend's layers in order from request entry to storage. The frontend adds its own layers (UI framework, state management, its host) in front.
+`/api/info` describes the stack and lists the backend's layers in order from request entry to storage. The frontend adds its own layers (UI framework, state management, its host) in front.
 
 ```json
 {
   "id": "go-mongo",
   "name": "Go + MongoDB",
-  "specVersion": "0.1.0",
   "version": "0.1.0",
   "commit": "a1b2c3d",
   "builtAt": "2026-12-01T18:00:00Z",
   "startedAt": "2026-12-02T09:12:44Z",
   "repo": "https://github.com/danielsemmens/hello-visitor-go-mongo",
+  "apiVersions": [
+    { "version": "v1", "specVersion": "0.2.0", "status": "current" }
+  ],
   "layers": [
     { "role": "hosting",   "name": "Google Cloud Run", "detail": "us-central1, scale to zero" },
     { "role": "language",  "name": "Go", "version": "1.27" },
@@ -168,6 +181,8 @@ A problem `type` is a stable identifier: clients compare it as a string, so it n
 ```
 
 Allowed `role` values: `hosting`, `language`, `runtime`, `framework`, `driver`, `cache`, `queue`, `database`.
+
+`apiVersions` lists every API version the stack serves, each with the spec version it implements and a `status`: `current`, or `deprecated` with a `sunset` date when it stops working. A client picks the newest version it supports, so while some stacks serve `v2` and others only `v1`, the frontend can use each stack's best version. The information here describes the stack, not one API version, which is why `/api/info` is unversioned.
 
 ## 6. Conformance
 
@@ -184,7 +199,7 @@ A black-box suite can find mistakes but can't prove there are none, which is why
 
 ## 7. Versioning
 
-The spec uses semver: a major version for a breaking change for clients, a minor version for a new optional capability, a patch version for a clarification. While it is `0.x`, the contract may still change. Implementations report the `specVersion` they target in `/api/v1/info`. After 1.0, breaking contract changes bump the major version and the URL version (`/api/v2`), and the hub shows a warning on stacks targeting an older major.
+The spec uses semver: a major version for a breaking change for clients, a minor version for a new optional capability, a patch version for a clarification. While it is `0.x`, the contract may still change. Implementations report the spec version each API version implements in `apiVersions` from `/api/info`. After 1.0, breaking contract changes bump the major version and the URL version (`/api/v2`), and the hub shows a warning on stacks targeting an older major.
 
 ## 8. Out of scope for v0.1
 

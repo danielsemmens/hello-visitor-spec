@@ -21,6 +21,7 @@ Every commit starts as a written plan with acceptance criteria. The plan is revi
 The code is written with AI assistance (Claude). The design decisions, reviews and acceptance criteria are mine, and the plans show how each decision was reached.
 
 - [Spec](SPEC.md): what every implementation must do
+- [API contract](openapi.yaml): the OpenAPI description every backend implements
 - [Workflow](docs/WORKFLOW.md): how every change is planned, approved and committed
 - [Roadmap](docs/ROADMAP.md)
 - [Plans](docs/plans/)

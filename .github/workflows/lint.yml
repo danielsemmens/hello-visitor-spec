@@ -1,0 +1,27 @@
+# Lints the API contract on every push and pull request (plan 0009).
+name: Lint
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  openapi:
+    name: Lint openapi.yaml
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      REDOCLY_TELEMETRY: 'off' # the lint sends no usage data
+    steps:
+      # Actions are pinned to a commit, not a tag: a tag can be moved to different code, a commit can't.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # the job only reads; don't leave a token in the checkout
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      # Same command and version as the local check; rules are in redocly.yaml.
+      - run: npx --yes @redocly/cli@2.87.0 lint

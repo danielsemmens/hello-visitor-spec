@@ -1,0 +1,1044 @@
+openapi: 3.1.0
+info:
+  title: Hello, Visitor API
+  version: 0.2.0
+  summary: The HTTP contract every Hello, Visitor backend implements.
+  description: |
+    Every backend implements this contract and must pass the conformance suite. `SPEC.md` is the prose half of the
+    contract: it explains what each rule is for and holds the rules a schema can't express (Unicode normalization,
+    time windows, rate limits, the word filter, the order of checks). Where this file and `SPEC.md` disagree, it's a
+    bug in one of them.
+
+    `info.version` is the spec version. API paths carry the major API version (`/api/v1`); `/health` and `/api/info`
+    belong to no single version. A request to any path not listed here gets a `404` `not-found` problem.
+
+    There is no authentication. A visit can be named only by the visitor who created it, proven by the `visitorId`
+    in the request body. A visitor ID is therefore a secret: no response, error responses included, ever contains
+    one.
+  license:
+    name: MIT
+    url: https://github.com/danielsemmens/hello-visitor-spec/blob/main/LICENSE
+
+security: []  # No authentication: a visit is named with the visitorId in the request body.
+
+servers:
+  - url: /
+    description: The stack's base URL. Every path below is written in full.
+
+tags:
+  - name: Visits
+    description: Recording page loads, naming visits, and the visit log.
+  - name: Greeting
+    description: The greeting shown to a visitor.
+  - name: Stats
+    description: Counters for this stack.
+  - name: Operations
+    description: Unversioned endpoints for the host's infrastructure and for clients discovering a stack.
+
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Liveness and dependency check
+      description: For the host's infrastructure (load balancers, container platforms), not for clients. Returns `503` when a dependency, such as the database, can't be reached.
+      tags: [Operations]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: The service and its dependencies are working.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            X-Content-Type-Options:
+              $ref: '#/components/headers/X-Content-Type-Options'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Health'
+                  - properties:
+                      status:
+                        const: ok
+              example:
+                status: ok
+                checks:
+                  database: ok
+        '503':
+          description: A dependency can't be reached.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            X-Content-Type-Options:
+              $ref: '#/components/headers/X-Content-Type-Options'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Health'
+                  - properties:
+                      status:
+                        const: unavailable
+              example:
+                status: unavailable
+                checks:
+                  database: unavailable
+
+  /api/info:
+    get:
+      operationId: getInfo
+      summary: Stack metadata and the API versions it serves
+      description: Describes the stack for the stack diagram (`SPEC.md` section 5) and lists the API versions it serves, so a client can choose one. Unversioned, so it outlives any one API version.
+      tags: [Operations]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: The stack's metadata.
+          headers:
+            Server-Timing:
+              $ref: '#/components/headers/Server-Timing'
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            X-Content-Type-Options:
+              $ref: '#/components/headers/X-Content-Type-Options'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Info'
+              example:
+                id: go-mongo
+                name: Go + MongoDB
+                version: 0.1.0
+                commit: a1b2c3d
+                builtAt: '2026-12-01T18:00:00Z'
+                startedAt: '2026-12-02T09:12:44Z'
+                repo: https://github.com/danielsemmens/hello-visitor-go-mongo
+                apiVersions:
+                  - version: v1
+                    specVersion: 0.2.0
+                    status: current
+                layers:
+                  - role: hosting
+                    name: Google Cloud Run
+                    detail: us-central1, scale to zero
+                  - role: language
+                    name: Go
+                    version: '1.27'
+                  - role: framework
+                    name: net/http
+                    detail: standard library only
+                  - role: driver
+                    name: mongo-go-driver
+                    version: 2.x
+                  - role: database
+                    name: MongoDB
+                    version: '8.0'
+                    detail: Atlas M0
+                ci:
+                  name: GitHub Actions
+                  url: https://github.com/danielsemmens/hello-visitor-go-mongo/actions
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/greeting:
+    get:
+      operationId: getGreeting
+      summary: Preview a greeting
+      description: Returns the greeting a visitor would see. Stateless; records nothing. A name containing a blocked word is rejected with `422`, so a blocked name is never shown back (`SPEC.md` 4.4).
+      tags: [Greeting]
+      parameters:
+        - $ref: '#/components/parameters/Lang'
+        - $ref: '#/components/parameters/Tz'
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/RequestId'
+        - name: name
+          in: query
+          required: false
+          description: The name to greet. Same rules as a visit's name (`SPEC.md` 4.3). Without it, the greeting uses the word for "visitor".
+          schema:
+            $ref: '#/components/schemas/NameInput'
+          example: Ada
+      responses:
+        '200':
+          description: The greeting.
+          headers:
+            Server-Timing:
+              $ref: '#/components/headers/Server-Timing'
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            X-Content-Type-Options:
+              $ref: '#/components/headers/X-Content-Type-Options'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Greeting'
+              example:
+                text: Good afternoon, Ada!
+                lang: en
+                timeOfDay: afternoon
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '422':
+          $ref: '#/components/responses/BlockedContent'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/visits:
+    post:
+      operationId: recordVisit
+      summary: Record a page load
+      description: |
+        Called once per page load. If this visitor has a visit on this stack created less than 30 minutes ago, the
+        latest such visit is returned with `200` and nothing is recorded; otherwise a new visit is created and
+        returned with `201` (`SPEC.md` 4.2). Rate limited to 30 requests a minute per client IP.
+      tags: [Visits]
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordVisitRequest'
+            example:
+              visitorId: 3f2b8c1e-9d4a-4e6b-8f7a-1c2d3e4f5a6b
+              lang: en-US
+              tz: America/Denver
+      responses:
+        '200':
+          description: A visit from the last 30 minutes was reused; nothing new was recorded.
+          headers:
+            Server-Timing:
+              $ref: '#/components/headers/Server-Timing'
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            X-Content-Type-Options:
+              $ref: '#/components/headers/X-Content-Type-Options'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisitResult'
+              example:
+                visit:
+                  id: 01a24795-d338-7a3e-9b4c-5d6e7f8a9b0c
+                  name: Ada
+                  message: Hello from Denver!
+                  lang: en
+                  createdAt: '2026-12-05T19:02:11Z'
+                greeting:
+                  text: Good afternoon, Ada!
+                  lang: en
+                  timeOfDay: afternoon
+                stats:
+                  visits: 1284
+                  uniqueVisitors: 913
+                  sameName:
+                    name: Ada
+                    visitors: 7
+        '201':
+          description: A new visit was recorded.
+          headers:
+            Server-Timing:
+              $ref: '#/components/headers/Server-Timing'
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            X-Content-Type-Options:
+              $ref: '#/components/headers/X-Content-Type-Options'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisitResult'
+              example:
+                visit:
+                  id: 01a24795-d338-7a3e-9b4c-5d6e7f8a9b0c
+                  name: null
+                  message: null
+                  lang: en
+                  createdAt: '2026-12-05T19:02:11Z'
+                greeting:
+                  text: Good afternoon, visitor!
+                  lang: en
+                  timeOfDay: afternoon
+                stats:
+                  visits: 1284
+                  uniqueVisitors: 913
+                  sameName: null
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      operationId: listVisits
+      summary: The visit log
+      description: Named visits on this stack, newest first, cursor-paginated. Anonymous visits are counted but never listed (`SPEC.md` 4.2).
+      tags: [Visits]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: limit
+          in: query
+          required: false
+          description: How many visits to return.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+          example: 20
+        - name: cursor
+          in: query
+          required: false
+          description: The `nextCursor` from a previous response, unchanged. The server treats it as untrusted input; an invalid cursor is a `400` (`SPEC.md` 4.5, rule 5).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 512
+          example: eyJ0IjoiMjAyNi0xMi0wNVQxOTowMjoxMVoifQ
+      responses:
+        '200':
+          description: A page of the visit log.
+          headers:
+            Server-Timing:
+              $ref: '#/components/headers/Server-Timing'
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            X-Content-Type-Options:
+              $ref: '#/components/headers/X-Content-Type-Options'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisitPage'
+              example:
+                items:
+                  - id: 01a24795-d338-7a3e-9b4c-5d6e7f8a9b0c
+                    name: Ada
+                    message: Hello from Denver!
+                    lang: en
+                    createdAt: '2026-12-05T19:02:11Z'
+                  - id: 01a24779-e2e0-7d1f-8a3b-4c5d6e7f8091
+                    name: Grace
+                    message: null
+                    lang: es
+                    createdAt: '2026-12-05T18:31:40Z'
+                nextCursor: eyJ0IjoiMjAyNi0xMi0wNVQxODozMTo0MFoifQ
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/visits/{id}:
+    patch:
+      operationId: nameVisit
+      summary: Name your visit
+      description: |
+        Sets or replaces the name and message of the caller's own visit. Allowed only when `visitorId` matches the
+        visit's and the visit is less than 30 minutes old; otherwise `403`. A message requires a name, already on the
+        visit or in this request. When several errors apply, the order of checks in `SPEC.md` 4.2 decides which one
+        is returned. The greeting in the response chooses its language like `POST` does; the visit keeps the
+        language it was recorded in. Rate limited to 5 requests a minute per client IP.
+      tags: [Visits]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The visit's ID, as returned when it was recorded.
+          schema:
+            $ref: '#/components/schemas/VisitId'
+          example: 01a24795-d338-7a3e-9b4c-5d6e7f8a9b0c
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NameVisitRequest'
+            example:
+              visitorId: 3f2b8c1e-9d4a-4e6b-8f7a-1c2d3e4f5a6b
+              name: Ada
+              message: Hello from Denver!
+              lang: en-US
+              tz: America/Denver
+      responses:
+        '200':
+          description: The visit was updated. The greeting now uses the name, and the stats count the name.
+          headers:
+            Server-Timing:
+              $ref: '#/components/headers/Server-Timing'
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            X-Content-Type-Options:
+              $ref: '#/components/headers/X-Content-Type-Options'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisitResult'
+              example:
+                visit:
+                  id: 01a24795-d338-7a3e-9b4c-5d6e7f8a9b0c
+                  name: Ada
+                  message: Hello from Denver!
+                  lang: en
+                  createdAt: '2026-12-05T19:02:11Z'
+                greeting:
+                  text: Good afternoon, Ada!
+                  lang: en
+                  timeOfDay: afternoon
+                stats:
+                  visits: 1284
+                  uniqueVisitors: 913
+                  sameName:
+                    name: Ada
+                    visitors: 7
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/BlockedContent'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/stats:
+    get:
+      operationId: getStats
+      summary: Counters for this stack
+      description: |
+        Visits and unique visitors on this stack and, when `name` is given, how many visitors have used that name
+        here (`SPEC.md` 4.2). The site's integration layer sums these across stacks (`SPEC.md` 3.1). The word filter
+        doesn't apply: this endpoint only counts, never stores or shows the name, so a blocked name just counts 0.
+      tags: [Stats]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: name
+          in: query
+          required: false
+          description: Count visitors who have used this name, compared in normalized form (`SPEC.md` section 2). Same rules as a visit's name.
+          schema:
+            $ref: '#/components/schemas/NameInput'
+          example: Ada
+      responses:
+        '200':
+          description: The counters.
+          headers:
+            Server-Timing:
+              $ref: '#/components/headers/Server-Timing'
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            X-Content-Type-Options:
+              $ref: '#/components/headers/X-Content-Type-Options'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Stats'
+              example:
+                visits: 1284
+                uniqueVisitors: 913
+                sameName:
+                  name: Ada
+                  visitors: 7
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  parameters:
+    Lang:
+      name: lang
+      in: query
+      required: false
+      description: Preferred language, as a language tag. See the `LangInput` schema.
+      schema:
+        $ref: '#/components/schemas/LangInput'
+      example: en-US
+    Tz:
+      name: tz
+      in: query
+      required: false
+      description: The visitor's IANA time zone. If it isn't a valid zone name it is ignored and UTC is used (`SPEC.md` 4.1).
+      schema:
+        $ref: '#/components/schemas/Tz'
+      example: America/Denver
+    AcceptLanguage:
+      name: Accept-Language
+      in: header
+      required: false
+      description: Used to choose the language when `lang` is missing or unsupported.
+      schema:
+        type: string
+      example: es-MX,es;q=0.9,en;q=0.8
+    RequestId:
+      name: X-Request-Id
+      in: header
+      required: false
+      description: An ID for this request, used in logs and echoed back. Used only if it is 1-128 characters from `A-Z a-z 0-9 . _ -`; otherwise the server ignores it and generates its own (`SPEC.md` 4.7).
+      schema:
+        type: string
+      example: 7d3f9a2c-1b4e-4c8d-9e0f-a1b2c3d4e5f6
+
+  headers:
+    Server-Timing:
+      description: |
+        Measured timings for this request, used by the stack diagram's animation. At least `app` (total handler
+        time) and, when the database was used, `db` (`SPEC.md` 4.7). The frontend is on another origin, so servers
+        also list this header in `Access-Control-Expose-Headers` and send `Timing-Allow-Origin`.
+      schema:
+        type: string
+      example: app;dur=12.4, db;dur=3.1
+    X-Request-Id:
+      description: The request's ID, from the request's `X-Request-Id` header if it was valid, otherwise generated by the server.
+      schema:
+        type: string
+        pattern: ^[A-Za-z0-9._-]{1,128}$
+      example: 7d3f9a2c-1b4e-4c8d-9e0f-a1b2c3d4e5f6
+    X-Content-Type-Options:
+      description: Always `nosniff`, so a browser never treats a response as anything but its declared type (`SPEC.md` 4.5, rule 1).
+      schema:
+        type: string
+        const: nosniff
+      example: nosniff
+    Retry-After:
+      description: Whole seconds to wait before trying again. Always seconds, never an HTTP date.
+      schema:
+        type: integer
+        minimum: 1
+      example: 30
+
+  responses:
+    ValidationError:
+      description: One or more fields are invalid, the body has a field the contract doesn't define, or the body isn't valid JSON sent as `application/json`.
+      headers:
+        Server-Timing:
+          $ref: '#/components/headers/Server-Timing'
+        X-Request-Id:
+          $ref: '#/components/headers/X-Request-Id'
+        X-Content-Type-Options:
+          $ref: '#/components/headers/X-Content-Type-Options'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ValidationProblem'
+          example:
+            type: https://danielsemmens.com/sandbox/developer/problems/validation
+            title: Invalid request
+            status: 400
+            detail: 2 fields are invalid
+            requestId: 7d3f9a2c-1b4e-4c8d-9e0f-a1b2c3d4e5f6
+            errors:
+              - field: name
+                message: must be 1-40 characters after trimming
+              - field: visitorId
+                message: must be a UUID
+    Forbidden:
+      description: The `visitorId` doesn't match the visit's, or the visit is 30 minutes old or more. The response doesn't say which.
+      headers:
+        Server-Timing:
+          $ref: '#/components/headers/Server-Timing'
+        X-Request-Id:
+          $ref: '#/components/headers/X-Request-Id'
+        X-Content-Type-Options:
+          $ref: '#/components/headers/X-Content-Type-Options'
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Problem'
+              - properties:
+                  type:
+                    const: https://danielsemmens.com/sandbox/developer/problems/forbidden
+                  status:
+                    const: 403
+          example:
+            type: https://danielsemmens.com/sandbox/developer/problems/forbidden
+            title: Not allowed
+            status: 403
+            detail: This visit can no longer be changed by this visitor.
+            requestId: 7d3f9a2c-1b4e-4c8d-9e0f-a1b2c3d4e5f6
+    NotFound:
+      description: No visit with that ID. Any request to a path this contract doesn't define gets the same problem type.
+      headers:
+        Server-Timing:
+          $ref: '#/components/headers/Server-Timing'
+        X-Request-Id:
+          $ref: '#/components/headers/X-Request-Id'
+        X-Content-Type-Options:
+          $ref: '#/components/headers/X-Content-Type-Options'
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Problem'
+              - properties:
+                  type:
+                    const: https://danielsemmens.com/sandbox/developer/problems/not-found
+                  status:
+                    const: 404
+          example:
+            type: https://danielsemmens.com/sandbox/developer/problems/not-found
+            title: Not found
+            status: 404
+            detail: No visit with this ID.
+            requestId: 7d3f9a2c-1b4e-4c8d-9e0f-a1b2c3d4e5f6
+    BlockedContent:
+      description: The name or message contains a blocked word (`SPEC.md` 4.4). The response doesn't say which word.
+      headers:
+        Server-Timing:
+          $ref: '#/components/headers/Server-Timing'
+        X-Request-Id:
+          $ref: '#/components/headers/X-Request-Id'
+        X-Content-Type-Options:
+          $ref: '#/components/headers/X-Content-Type-Options'
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Problem'
+              - properties:
+                  type:
+                    const: https://danielsemmens.com/sandbox/developer/problems/blocked-content
+                  status:
+                    const: 422
+          example:
+            type: https://danielsemmens.com/sandbox/developer/problems/blocked-content
+            title: Blocked content
+            status: 422
+            detail: The name or message contains a word that isn't allowed.
+            requestId: 7d3f9a2c-1b4e-4c8d-9e0f-a1b2c3d4e5f6
+    RateLimited:
+      description: Too many requests from this client IP (`SPEC.md` 4.4).
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/Retry-After'
+        Server-Timing:
+          $ref: '#/components/headers/Server-Timing'
+        X-Request-Id:
+          $ref: '#/components/headers/X-Request-Id'
+        X-Content-Type-Options:
+          $ref: '#/components/headers/X-Content-Type-Options'
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Problem'
+              - properties:
+                  type:
+                    const: https://danielsemmens.com/sandbox/developer/problems/rate-limited
+                  status:
+                    const: 429
+          example:
+            type: https://danielsemmens.com/sandbox/developer/problems/rate-limited
+            title: Too many requests
+            status: 429
+            detail: Try again in 30 seconds.
+            requestId: 7d3f9a2c-1b4e-4c8d-9e0f-a1b2c3d4e5f6
+    InternalError:
+      description: An unexpected server error. The response includes the request ID and no internal details.
+      headers:
+        Server-Timing:
+          $ref: '#/components/headers/Server-Timing'
+        X-Request-Id:
+          $ref: '#/components/headers/X-Request-Id'
+        X-Content-Type-Options:
+          $ref: '#/components/headers/X-Content-Type-Options'
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Problem'
+              - required: [requestId]
+                properties:
+                  type:
+                    const: https://danielsemmens.com/sandbox/developer/problems/internal
+                  status:
+                    const: 500
+          example:
+            type: https://danielsemmens.com/sandbox/developer/problems/internal
+            title: Internal error
+            status: 500
+            detail: Something went wrong. Quote the request ID if you report it.
+            requestId: 7d3f9a2c-1b4e-4c8d-9e0f-a1b2c3d4e5f6
+
+  schemas:
+    VisitorId:
+      description: |
+        The visitor's random ID, generated by the frontend and kept in `localStorage`. Any UUID version. It is the
+        visitor's secret: it appears only in request bodies and never in a response (`SPEC.md` 4.4).
+      type: string
+      format: uuid
+      pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
+      examples:
+        - 3f2b8c1e-9d4a-4e6b-8f7a-1c2d3e4f5a6b
+    VisitId:
+      description: A visit's ID, a UUID version 7 generated by the server, in lower case. Time-ordered, so IDs sort by creation time.
+      type: string
+      format: uuid
+      pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+      examples:
+        - 01a24795-d338-7a3e-9b4c-5d6e7f8a9b0c
+    NameInput:
+      description: |
+        A name as sent by a client. The exact rule, 1-40 Unicode code points after NFC normalization and trimming
+        with no characters in categories `Cc` or `Cf` (`SPEC.md` 4.3), is checked by the server after normalizing;
+        a schema can't express it. This schema's limit is only a size guard, so schema-validating and hand-written
+        servers accept and reject the same values.
+      type: string
+      minLength: 1
+      maxLength: 200
+      examples:
+        - Ada
+    MessageInput:
+      description: |
+        A message as sent by a client. The exact rule, 1-280 Unicode code points after NFC normalization and
+        trimming, same character rule as names (`SPEC.md` 4.3), is checked by the server after normalizing. This
+        schema's limit is only a size guard.
+      type: string
+      minLength: 1
+      maxLength: 1000
+      examples:
+        - Hello from Denver!
+    Name:
+      description: A name as stored and returned (`SPEC.md` section 2), already normalized, so the exact limits apply. Never escaped.
+      type: string
+      minLength: 1
+      maxLength: 40
+      examples:
+        - Ada
+    Message:
+      description: A message as stored and returned, already normalized, so the exact limits apply. Never escaped.
+      type: string
+      minLength: 1
+      maxLength: 280
+      examples:
+        - Hello from Denver!
+    LangInput:
+      description: |
+        The preferred language, as a language tag (`en`, `en-US`, `EN`). The server uses its primary subtag in lower
+        case if supported, otherwise falls back to `Accept-Language`, then `en` (`SPEC.md` 4.1). Only a value that
+        isn't a string or is longer than 35 characters is a `400`.
+      type: string
+      maxLength: 35
+      examples:
+        - en-US
+    Lang:
+      description: A supported language, as returned. Supported in spec 0.2 are `en`, `es`, `fr`, `de` and `pt`.
+      type: string
+      pattern: ^[a-z]{2}$
+      examples:
+        - en
+    Tz:
+      description: An IANA time zone name. An unknown name is ignored and UTC is used; only a value that isn't a string or is longer than 64 characters is a `400`.
+      type: string
+      maxLength: 64
+      examples:
+        - America/Denver
+    Timestamp:
+      description: A time in UTC, in RFC 3339 format ending in `Z`.
+      type: string
+      format: date-time
+      pattern: Z$
+      examples:
+        - '2026-12-05T19:02:11Z'
+    RecordVisitRequest:
+      type: object
+      additionalProperties: false
+      required: [visitorId]
+      properties:
+        visitorId:
+          $ref: '#/components/schemas/VisitorId'
+        lang:
+          $ref: '#/components/schemas/LangInput'
+        tz:
+          $ref: '#/components/schemas/Tz'
+    NameVisitRequest:
+      description: At least one of `name` and `message`. Names and messages can be set or replaced, not cleared.
+      type: object
+      additionalProperties: false
+      required: [visitorId]
+      anyOf:
+        - required: [name]
+        - required: [message]
+      properties:
+        visitorId:
+          $ref: '#/components/schemas/VisitorId'
+        name:
+          $ref: '#/components/schemas/NameInput'
+        message:
+          $ref: '#/components/schemas/MessageInput'
+        lang:
+          $ref: '#/components/schemas/LangInput'
+        tz:
+          $ref: '#/components/schemas/Tz'
+    Visit:
+      description: One visitor's presence on this stack. Never includes the visitor ID.
+      type: object
+      additionalProperties: false
+      required: [id, name, message, lang, createdAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/VisitId'
+        name:
+          description: The visit's name, or `null` if it hasn't been named.
+          oneOf:
+            - $ref: '#/components/schemas/Name'
+            - type: 'null'
+        message:
+          description: The visit's message, or `null` if it has none.
+          oneOf:
+            - $ref: '#/components/schemas/Message'
+            - type: 'null'
+        lang:
+          description: The language the visit was recorded in, after fallback.
+          $ref: '#/components/schemas/Lang'
+        createdAt:
+          $ref: '#/components/schemas/Timestamp'
+    LoggedVisit:
+      description: A visit in the visit log. Only named visits are listed, so `name` is never `null`.
+      type: object
+      additionalProperties: false
+      required: [id, name, message, lang, createdAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/VisitId'
+        name:
+          $ref: '#/components/schemas/Name'
+        message:
+          description: The visit's message, or `null` if it has none.
+          oneOf:
+            - $ref: '#/components/schemas/Message'
+            - type: 'null'
+        lang:
+          $ref: '#/components/schemas/Lang'
+        createdAt:
+          $ref: '#/components/schemas/Timestamp'
+    VisitPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          description: Named visits, newest first.
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/LoggedVisit'
+        nextCursor:
+          description: Pass as `cursor` to get the next page; `null` on the last page.
+          type: [string, 'null']
+    Greeting:
+      type: object
+      additionalProperties: false
+      required: [text, lang, timeOfDay]
+      properties:
+        text:
+          description: The greeting, from `i18n/<lang>.json` (`SPEC.md` 4.1).
+          type: string
+        lang:
+          description: The language used, after fallback.
+          $ref: '#/components/schemas/Lang'
+        timeOfDay:
+          description: The time of day in the visitor's time zone (UTC if none was valid).
+          type: string
+          enum: [morning, afternoon, evening, night]
+    Stats:
+      type: object
+      additionalProperties: false
+      required: [visits, uniqueVisitors, sameName]
+      properties:
+        visits:
+          description: Visits recorded on this stack.
+          type: integer
+          minimum: 0
+        uniqueVisitors:
+          description: Distinct visitor IDs with at least one visit on this stack.
+          type: integer
+          minimum: 0
+        sameName:
+          description: |
+            Visitors on this stack who have used the same name (compared in normalized form), or `null` when there is
+            no name to count: from `GET /api/v1/stats`, the `name` query parameter; in a visit result, the visit's name.
+          oneOf:
+            - $ref: '#/components/schemas/SameName'
+            - type: 'null'
+    SameName:
+      type: object
+      additionalProperties: false
+      required: [name, visitors]
+      properties:
+        name:
+          description: The name that was counted, as stored text.
+          $ref: '#/components/schemas/Name'
+        visitors:
+          type: integer
+          minimum: 0
+    VisitResult:
+      description: The visit, the greeting to show, and the current counters, so a page load needs one request.
+      type: object
+      additionalProperties: false
+      required: [visit, greeting, stats]
+      properties:
+        visit:
+          $ref: '#/components/schemas/Visit'
+        greeting:
+          $ref: '#/components/schemas/Greeting'
+        stats:
+          $ref: '#/components/schemas/Stats'
+    Info:
+      type: object
+      additionalProperties: false
+      required: [id, name, version, commit, builtAt, startedAt, repo, apiVersions, layers]
+      properties:
+        id:
+          description: The stack's slug.
+          type: string
+          pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
+        name:
+          description: The stack's display name.
+          type: string
+        version:
+          description: The implementation's own version.
+          type: string
+        commit:
+          description: The git commit the build was made from.
+          type: string
+        builtAt:
+          $ref: '#/components/schemas/Timestamp'
+        startedAt:
+          $ref: '#/components/schemas/Timestamp'
+        repo:
+          type: string
+          format: uri
+        apiVersions:
+          description: The API versions this stack serves. A client picks the newest one it supports.
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/ApiVersion'
+        layers:
+          description: The backend's layers, in order from request entry to storage (`SPEC.md` section 5).
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Layer'
+        ci:
+          type: object
+          additionalProperties: false
+          required: [name, url]
+          properties:
+            name:
+              type: string
+            url:
+              type: string
+              format: uri
+    ApiVersion:
+      type: object
+      additionalProperties: false
+      required: [version, specVersion, status]
+      properties:
+        version:
+          description: The API version, as in the path (`v1` for `/api/v1`).
+          type: string
+          pattern: ^v[1-9][0-9]*$
+        specVersion:
+          description: The spec version this API version implements.
+          type: string
+          pattern: ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$
+        status:
+          description: '`deprecated` means the version is being retired; `sunset` says when it stops working.'
+          type: string
+          enum: [current, deprecated]
+        sunset:
+          description: The date the version stops working. Required when `status` is `deprecated`; a current version has none.
+          type: string
+          format: date
+      if:
+        properties:
+          status:
+            const: deprecated
+      then:
+        required: [sunset]
+        properties:
+          sunset:
+            type: string
+            format: date
+    Layer:
+      type: object
+      additionalProperties: false
+      required: [role, name]
+      properties:
+        role:
+          type: string
+          enum: [hosting, language, runtime, framework, driver, cache, queue, database]
+        name:
+          type: string
+        version:
+          type: string
+        detail:
+          type: string
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status, checks]
+      properties:
+        status:
+          type: string
+          enum: [ok, unavailable]
+        checks:
+          description: The state of each dependency, by name.
+          type: object
+          additionalProperties:
+            type: string
+            enum: [ok, unavailable]
+    Problem:
+      description: |
+        An RFC 9457 problem details object. Problems may carry extension members, which clients ignore if they don't
+        know them, but never one named `visitorId`; and `detail` and error messages never echo the values a client
+        sent (`SPEC.md` 4.6).
+      type: object
+      required: [type, title, status]
+      propertyNames:
+        not:
+          const: visitorId
+      properties:
+        type:
+          description: A stable identifier; clients compare it as a string (`SPEC.md` 4.6).
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        requestId:
+          description: The request's ID, as in the `X-Request-Id` header.
+          type: string
+    ValidationProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - required: [errors]
+          properties:
+            type:
+              const: https://danielsemmens.com/sandbox/developer/problems/validation
+            status:
+              const: 400
+            errors:
+              description: One entry per invalid field.
+              type: array
+              minItems: 1
+              items:
+                type: object
+                additionalProperties: false
+                required: [field, message]
+                properties:
+                  field:
+                    type: string
+                  message:
+                    type: string
