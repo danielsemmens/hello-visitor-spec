@@ -1,0 +1,15 @@
+{
+  "$schemaVersion": 1,
+  "greeting": {
+    "morning": "Bom dia, {name}!",
+    "afternoon": "Boa tarde, {name}!",
+    "evening": "Boa noite, {name}!",
+    "night": "Boa noite, {name}!"
+  },
+  "greetingAnonymous": {
+    "morning": "Bom dia!",
+    "afternoon": "Boa tarde!",
+    "evening": "Boa noite!",
+    "night": "Boa noite!"
+  }
+}

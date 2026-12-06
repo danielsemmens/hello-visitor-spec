@@ -1,7 +1,7 @@
 # Hello, Visitor — Implementation Spec
 
-- **Spec version:** 0.2.0
-- **Status:** reviewed and adopted in [plan 0002](docs/plans/0002-spec-review.md); HTTP contract added in [plan 0009](docs/plans/0009-openapi.md)
+- **Spec version:** 0.3.0
+- **Status:** pre-1.0; the contract may still change between minor versions (section 7). How each rule was decided is in the [plans](docs/plans/).
 
 Hello, Visitor is a small, deliberately "real" web app that is implemented once per technology stack. Every backend implements the same HTTP contract ([`openapi.yaml`](openapi.yaml)) and must pass the same black-box conformance suite (`conformance/`). A single shared frontend (Next.js, React, Redux Toolkit) talks to any backend and renders what that stack is made of.
 
@@ -12,7 +12,7 @@ The goal is to show the same product built with different tools, with the contra
 ## 1. What a visitor sees
 
 1. They open a stack page, e.g. `danielsemmens.com/sandbox/developer/go-mongo`. The hub listing every stack is at `danielsemmens.com/sandbox/developer`.
-2. The page greets them ("Good afternoon, visitor!") in their language and local time of day, and records a visit.
+2. The page greets them ("Good afternoon!") in their language and local time of day, and records a visit.
 3. They can tell it their name and, optionally, leave a short message. Before either is sent, the page warns that both will be shown publicly. The greeting becomes personal ("Good afternoon, Ada!").
 4. The page shows:
    - **Stack diagram:** the layers this deployment is built from, with a request animating through them using real measured timings for that request.
@@ -56,9 +56,9 @@ Cross-stack visitor counts are sums of per-stack counts, so one person who visit
 ### 4.1 Greeting
 
 - **Language** comes from the `lang` field or query parameter, a language tag whose primary subtag is used, case-insensitively (`en-US` → `en`), if supported; else the best match from `Accept-Language`; else `en`. The same rule chooses the greeting's language in every response that has one.
-- **Supported languages:** `en`, `es`, `fr`, `de`, `pt`. Translations live in `i18n/*.json` in this repo; implementations copy them in at build time and must not edit them.
+- **Supported languages:** `en`, `es`, `fr`, `de`, `pt`. Translations live in `i18n/*.json` in this repo; implementations copy them in at build time and must not edit them. The file format, its rules and each language's review status are in [`i18n/README.md`](i18n/README.md).
 - **Time of day** uses the visitor's IANA time zone (`tz`, e.g. `America/Denver`). If missing or invalid, use UTC. Hour ranges in local time: `morning` 05:00–11:59, `afternoon` 12:00–16:59, `evening` 17:00–21:59, `night` 22:00–04:59.
-- **Template:** `i18n/<lang>.json` → `greeting.<timeOfDay>` with `{name}` replaced by the display name, or by `visitor` from the same file when there is no name.
+- **Template:** with a name, `i18n/<lang>.json` → `greeting.<timeOfDay>`, with `{name}` replaced by the display name. Without one, `greetingAnonymous.<timeOfDay>`, used as is. A separate greeting avoids a word for "visitor", which is gendered in some languages. Two times of day may share a phrase: English and French, for example, have no night-time greeting, so `night` uses the evening one.
 
 ### 4.2 Visits
 
@@ -167,7 +167,7 @@ Every problem may include `requestId`, the same value as the `X-Request-Id` head
   "startedAt": "2026-12-02T09:12:44Z",
   "repo": "https://github.com/danielsemmens/hello-visitor-go-mongo",
   "apiVersions": [
-    { "version": "v1", "specVersion": "0.2.0", "status": "current" }
+    { "version": "v1", "specVersion": "0.3.0", "status": "current" }
   ],
   "layers": [
     { "role": "hosting",   "name": "Google Cloud Run", "detail": "us-central1, scale to zero" },

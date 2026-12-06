@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Hello, Visitor API
-  version: 0.2.0
+  version: 0.3.0
   summary: The HTTP contract every Hello, Visitor backend implements.
   description: |
     Every backend implements this contract and must pass the conformance suite. `SPEC.md` is the prose half of the
@@ -116,7 +116,7 @@ paths:
                 repo: https://github.com/danielsemmens/hello-visitor-go-mongo
                 apiVersions:
                   - version: v1
-                    specVersion: 0.2.0
+                    specVersion: 0.3.0
                     status: current
                 layers:
                   - role: hosting
@@ -155,7 +155,7 @@ paths:
         - name: name
           in: query
           required: false
-          description: The name to greet. Same rules as a visit's name (`SPEC.md` 4.3). Without it, the greeting uses the word for "visitor".
+          description: The name to greet. Same rules as a visit's name (`SPEC.md` 4.3). Without it, the greeting is the no-name form (`greetingAnonymous` in `SPEC.md` 4.1).
           schema:
             $ref: '#/components/schemas/NameInput'
           example: Ada
@@ -258,7 +258,7 @@ paths:
                   lang: en
                   createdAt: '2026-12-05T19:02:11Z'
                 greeting:
-                  text: Good afternoon, visitor!
+                  text: Good afternoon!
                   lang: en
                   timeOfDay: afternoon
                 stats:
@@ -728,7 +728,7 @@ components:
       examples:
         - en-US
     Lang:
-      description: A supported language, as returned. Supported in spec 0.2 are `en`, `es`, `fr`, `de` and `pt`.
+      description: A supported language, as returned. The supported languages are listed in `SPEC.md` 4.1.
       type: string
       pattern: ^[a-z]{2}$
       examples:

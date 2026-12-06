@@ -25,3 +25,14 @@ jobs:
           node-version: '22'
       # Same command and version as the local check; rules are in redocly.yaml.
       - run: npx --yes @redocly/cli@2.87.0 lint
+
+  i18n:
+    name: Check i18n/
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # the job only reads; don't leave a token in the checkout
+      # Standard library only, and Python is preinstalled on the runner: nothing to install.
+      - run: python3 scripts/check_i18n.py
