@@ -1,0 +1,55 @@
+{
+  "$schemaVersion": 1,
+  "sources": [
+    {
+      "language": "en",
+      "repository": "LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words",
+      "commit": "5faf2ba42d7b1c0977169ec3611df25a3c08eb13",
+      "path": "en",
+      "url": "https://raw.githubusercontent.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words/5faf2ba42d7b1c0977169ec3611df25a3c08eb13/en",
+      "sha256": "af851ecef1d5f212caba17339b12ac39cc2fef7d78c74876f67237644fcee8bd",
+      "license": "CC-BY-4.0",
+      "credit": "List of Dirty, Naughty, Obscene, and Otherwise Bad Words, by its contributors, https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used unmodified."
+    },
+    {
+      "language": "es",
+      "repository": "LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words",
+      "commit": "5faf2ba42d7b1c0977169ec3611df25a3c08eb13",
+      "path": "es",
+      "url": "https://raw.githubusercontent.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words/5faf2ba42d7b1c0977169ec3611df25a3c08eb13/es",
+      "sha256": "073334261cc2e7c08339faefd2f19f9623e8240a0ac18fe2a26c368b897496ce",
+      "license": "CC-BY-4.0",
+      "credit": "List of Dirty, Naughty, Obscene, and Otherwise Bad Words, by its contributors, https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used unmodified."
+    },
+    {
+      "language": "fr",
+      "repository": "LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words",
+      "commit": "5faf2ba42d7b1c0977169ec3611df25a3c08eb13",
+      "path": "fr",
+      "url": "https://raw.githubusercontent.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words/5faf2ba42d7b1c0977169ec3611df25a3c08eb13/fr",
+      "sha256": "79763a705e08256b393952852bb63aa903f4485e0ef02f70735f5e50efff213c",
+      "license": "CC-BY-4.0",
+      "credit": "List of Dirty, Naughty, Obscene, and Otherwise Bad Words, by its contributors, https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used unmodified."
+    },
+    {
+      "language": "de",
+      "repository": "LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words",
+      "commit": "5faf2ba42d7b1c0977169ec3611df25a3c08eb13",
+      "path": "de",
+      "url": "https://raw.githubusercontent.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words/5faf2ba42d7b1c0977169ec3611df25a3c08eb13/de",
+      "sha256": "ebe44d7772897390e27f7bec412fdcdf0efc294e4db157f8487c4cd8d4fabd55",
+      "license": "CC-BY-4.0",
+      "credit": "List of Dirty, Naughty, Obscene, and Otherwise Bad Words, by its contributors, https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used unmodified."
+    },
+    {
+      "language": "pt",
+      "repository": "LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words",
+      "commit": "5faf2ba42d7b1c0977169ec3611df25a3c08eb13",
+      "path": "pt",
+      "url": "https://raw.githubusercontent.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words/5faf2ba42d7b1c0977169ec3611df25a3c08eb13/pt",
+      "sha256": "05ef524b0bb7f83f87257f6ec4dabf70e16b8bb6930f769fb93deaf608ff196d",
+      "license": "CC-BY-4.0",
+      "credit": "List of Dirty, Naughty, Obscene, and Otherwise Bad Words, by its contributors, https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used unmodified."
+    }
+  ]
+}

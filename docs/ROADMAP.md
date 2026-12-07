@@ -13,7 +13,7 @@ Phases are agreed in principle. The details of each phase are planned and discus
 - Review and finalize `SPEC.md`.
 - `openapi.yaml`: the HTTP contract every backend implements.
 - `i18n/`: greeting translations (en, es, fr, de, pt).
-- `moderation/blocklist.txt`: words rejected in names and messages.
+- `moderation/`: the word filter's lists. The external list is referenced by pinned commit and checksum rather than committed, so no real blocked word is in the repo.
 - `conformance/`: black-box tests run against a live instance. Passing 100% is the definition of done for every backend.
 
 ## Phase 2 — Go + MongoDB backend (`hello-visitor-go-mongo`)

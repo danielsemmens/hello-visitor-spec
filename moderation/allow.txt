@@ -1,0 +1,5 @@
+# Entries removed from the blocked list after it is built (SPEC.md 4.4), for false positives:
+# a word that is ordinary in one supported language but blocked in another, or a debatable entry.
+# One entry per line, in normalized form (SPEC.md section 2), followed by " # " and the reason, e.g.
+#   someword # an ordinary word in Portuguese
+# Lines starting with # are comments. blockedtestword can never be listed here.

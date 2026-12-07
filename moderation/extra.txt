@@ -1,0 +1,6 @@
+# Our own additions to the blocked list (SPEC.md 4.4).
+# One entry per line, in normalized form (SPEC.md section 2: NFKC, lower-case, single spaces).
+# Lines starting with # are comments. No real offensive words here: this repo is public.
+#
+# blockedtestword is a harmless test word the conformance suite uses. It must stay blocked.
+blockedtestword

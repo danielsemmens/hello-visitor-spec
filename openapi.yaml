@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Hello, Visitor API
-  version: 0.3.0
+  version: 0.4.0
   summary: The HTTP contract every Hello, Visitor backend implements.
   description: |
     Every backend implements this contract and must pass the conformance suite. `SPEC.md` is the prose half of the
@@ -116,7 +116,7 @@ paths:
                 repo: https://github.com/danielsemmens/hello-visitor-go-mongo
                 apiVersions:
                   - version: v1
-                    specVersion: 0.3.0
+                    specVersion: 0.4.0
                     status: current
                 layers:
                   - role: hosting

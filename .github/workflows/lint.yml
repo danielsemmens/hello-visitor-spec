@@ -36,3 +36,14 @@ jobs:
           persist-credentials: false # the job only reads; don't leave a token in the checkout
       # Standard library only, and Python is preinstalled on the runner: nothing to install.
       - run: python3 scripts/check_i18n.py
+
+  moderation:
+    name: Check moderation/
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # the job only reads; don't leave a token in the checkout
+      # Downloads each pinned list and verifies its checksum, as every stack does at build time.
+      - run: python3 scripts/check_moderation.py --download
